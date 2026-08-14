@@ -13,11 +13,9 @@ Layout (800x480):
   │  Pico Garage    87.8 F    │                              │
   ├──────────────────────┬────┴──┬──────────┬──────────┬─────┤
   │  TODAY               │  Tue  │  Wed     │  Thu     │ Fri │  (weather, 240+140*4)
-  │  ☀ icon              │  icon │  icon    │  icon    │icon │
+  │  * icon              │  icon │  icon    │  icon    │icon │
   │  85/62F  30%         │ 79/58 │  72/51   │  68/49   │ ... │
-  ├──────────────────────┴───────┴──────────┴──────────┴─────┤
-  │  Updated 12:34  ONLINE                                   │  (footer)
-  └──────────────────────────────────────────────────────────┘
+  └──────────────────────┴───────┴──────────┴──────────┴─────┘
 
 Upload order: epaper75.py, config.py, main.py (main.py runs on boot).
 """
@@ -43,15 +41,16 @@ BLACK = 1
 
 HEADER_H  = 70
 WEATHER_Y    = H - 170                       # 310 — top of 5-day forecast strip (120 px tall)
-FOOTER_Y     = H - 50                        # 430 — footer divider
+FOOTER_Y     = H - 50                        # 430 — bottom of weather strip
 MID_X        = W // 2                        # 400 — vertical centre divider
 PAD          = 14                            # inner padding
 TODAY_COL_W  = 240                           # today's column is wider
 DAY_COL_W    = (W - TODAY_COL_W) // 4       # remaining 4 columns = 140 px each
 
-DAYS   = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-MONTHS = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+DAYS   = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+SHORT_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("", "January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December")
 
 # ── time helpers ─────────────────────────────────────────────────────────────
 
@@ -68,11 +67,11 @@ def local_time():
 
 
 def fmt_time(t):
-    return "{:02d}:{:02d}".format(t[3], t[4])
+    return "{:01d}:{:02d}".format(t[3], t[4])
 
 
 def fmt_date(t):
-    return "{} {} {}".format(DAYS[t[6]], MONTHS[t[1]], t[2])
+    return "{}, {} {}".format(DAYS[t[6]], MONTHS[t[1]], t[2])
 
 
 # ── text rendering ───────────────────────────────────────────────────────────
@@ -272,7 +271,7 @@ def parse_weather(raw):
         forecast = []
         for i in range(len(d["time"])):
             forecast.append({
-                "day":    DAYS[(today_wd + i) % 7],
+                "day":    SHORT_DAYS[(today_wd + i) % 7],
                 "hi":     int(round(d["temperature_2m_max"][i])),
                 "lo":     int(round(d["temperature_2m_min"][i])),
                 "code":   d["weathercode"][i],
@@ -423,7 +422,6 @@ def render(fb, temps, garage, weather, wifi_ok):
     fb.hline(0, HEADER_H, W, BLACK)
     fb.vline(MID_X, HEADER_H, WEATHER_Y - HEADER_H, BLACK)
     fb.hline(0, WEATHER_Y, W, BLACK)
-    fb.hline(0, FOOTER_Y, W, BLACK)
 
     # ── Left panel: Temperature ──────────────────────────────────────────
     sec_y = HEADER_H + 10
@@ -464,11 +462,6 @@ def render(fb, temps, garage, weather, wifi_ok):
 
     # ── Weather strip ────────────────────────────────────────────────────
     draw_weather_strip(fb, forecast)
-
-    # ── Footer ───────────────────────────────────────────────────────────
-    status = "ONLINE" if wifi_ok else "OFFLINE"
-    footer = "Updated {}  {}".format(fmt_time(t), status)
-    draw_text(fb, footer, PAD, FOOTER_Y + 14, scale=2)
 
 
 # ── main loop ─────────────────────────────────────────────────────────────────
