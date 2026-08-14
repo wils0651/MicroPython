@@ -3,7 +3,7 @@ IoT e-paper dashboard for Waveshare 7.5" V2 + Raspberry Pi Pico 2W.
 
 Layout (800x480):
   ┌──────────────────────────────────────────────────────────┐
-  │  ☀ 72F  Clear                     12:34   Thu Jun 1      │  (header, black)
+  │  * 72F  Clear                     12:34   Thu Jun 1      │  (header, black)
   ├───────────────────────────┬──────────────────────────────┤
   │  TEMPERATURE              │  GARAGE                      │
   │  Garage         87.8 F    │  Status:    CLOSED           │
@@ -11,6 +11,7 @@ Layout (800x480):
   │  Old Desk       80.4 F    │  Last:      2:30 PM          │
   │  Cold Corner    79.7 F    │                              │
   │  Pico Garage    87.8 F    │                              │
+  │                           │                              │
   ├──────────────────────┬────┴──┬──────────┬──────────┬─────┤
   │  TODAY               │  Tue  │  Wed     │  Thu     │ Fri │  (weather, 240+140*4)
   │  * icon              │  icon │  icon    │  icon    │icon │
@@ -40,8 +41,8 @@ WHITE = 0
 BLACK = 1
 
 HEADER_H  = 70
-WEATHER_Y    = H - 170                       # 310 — top of 5-day forecast strip (120 px tall)
-FOOTER_Y     = H - 50                        # 430 — bottom of weather strip
+WEATHER_Y    = H - 120                       # 360 — top of 5-day forecast strip (120 px tall)
+FOOTER_Y     = H                             # 480 — bottom of weather strip (display edge)
 MID_X        = W // 2                        # 400 — vertical centre divider
 PAD          = 14                            # inner padding
 TODAY_COL_W  = 240                           # today's column is wider
@@ -549,6 +550,7 @@ def main():
             epd.init_part()
             epd.display_partial(img_buf)
         refresh_count += 1
+        epd.sleep()
 
         gc.collect()
         time.sleep(config.TIME_UPDATE_INTERVAL)
