@@ -1,4 +1,4 @@
-from machine import Pin, I2C, Timer
+from machine import Pin, I2C, Timer, ADC
 from time import sleep
 from libraries.mcp9808 import MCP9808
 
@@ -18,6 +18,7 @@ def tick(timer):
     led.toggle()
     # get the temperature (float)
     temp_celsius = mcp.get_temp()
+    adc_temp = ADC(ADC.CORE_TEMP)
     print(temp_celsius)
 
 
