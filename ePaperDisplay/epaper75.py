@@ -22,7 +22,7 @@ class EPaper75:
     WIDTH = 800
     HEIGHT = 480
 
-    def __init__(self, spi_id, clk, mosi, cs, dc, rst, busy, pwr=None, baudrate=4_000_000):
+    def __init__(self, spi_id, clk, mosi, cs, dc, rst, busy, pwr=None, baudrate=4_000_000, wdt=None):
         self.spi = SPI(spi_id, baudrate=baudrate, sck=Pin(clk), mosi=Pin(mosi))
         self.cs = Pin(cs, Pin.OUT, value=1)
         self.dc = Pin(dc, Pin.OUT, value=0)
@@ -31,6 +31,10 @@ class EPaper75:
         # PWR controls the display's internal power converter.
         # Start LOW (off) so power_on() controls when the converter activates.
         self._pwr = Pin(pwr, Pin.OUT, value=0) if pwr is not None else None
+        # Fed on every poll of _wait_busy() below — that loop has no timeout
+        # of its own, so if BUSY ever fails to assert (e.g. a hardware fault)
+        # this is what keeps the board from hanging forever instead of resetting.
+        self._wdt = wdt
 
     # ── low-level SPI helpers ────────────────────────────────────────────────
 
@@ -51,6 +55,8 @@ class EPaper75:
         time.sleep_ms(10)
         self._cmd(0x71)
         while self.busy.value() == 0:
+            if self._wdt:
+                self._wdt.feed()
             self._cmd(0x71)
             time.sleep_ms(100)
         time.sleep_ms(20)

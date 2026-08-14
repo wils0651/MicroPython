@@ -100,6 +100,18 @@ def draw_text(fb, text, x, y, scale=2, color=BLACK):
     del tmp, buf
 
 
+# ── Watchdog ─────────────────────────────────────────────────────────────────
+# Armed in main() once initial setup finishes. Left None (a no-op) beforehand
+# so module-level functions can call _feed() unconditionally, whether or not
+# a watchdog has been armed yet (e.g. during -c / REPL testing on a desktop).
+_wdt = None
+
+
+def _feed():
+    if _wdt:
+        _wdt.feed()
+
+
 # ── WiFi / NTP ───────────────────────────────────────────────────────────────
 
 def connect_wifi(timeout_s=15):
@@ -112,6 +124,7 @@ def connect_wifi(timeout_s=15):
     while time.time() < deadline:
         if wlan.isconnected():
             return True
+        _feed()
         time.sleep(0.5)
     return False
 
@@ -152,8 +165,13 @@ def sync_time_from_weather(raw):
 # ── API helpers ───────────────────────────────────────────────────────────────
 
 def fetch_json(endpoint):
+    # Fed before each request (not just once per loop) since fetch_temps()
+    # calls this once per probe, sequentially — several requests in a row
+    # could otherwise outlast the watchdog timeout without a single one
+    # individually running long.
+    _feed()
     try:
-        r = urequests.get(config.API_BASE_URL + endpoint, timeout=8)
+        r = urequests.get(config.API_BASE_URL + endpoint, timeout=6)
         data = r.json()
         r.close()
         return data
@@ -245,8 +263,9 @@ def fetch_weather():
         config.WEATHER_LON,
         config.WEATHER_TIMEZONE.replace("/", "%2F"),
     )
+    _feed()
     try:
-        r = urequests.get(url, timeout=10)
+        r = urequests.get(url, timeout=6)
         data = r.json()
         r.close()
         return data
@@ -468,6 +487,15 @@ def render(fb, temps, garage, weather, wifi_ok):
 # ── main loop ─────────────────────────────────────────────────────────────────
 
 def main():
+    global _wdt
+    # RP2040/RP2350's hardware watchdog counter tops out around 8.3s — pass a
+    # value near that ceiling; machine.WDT raises if you ask for more. Once
+    # created it cannot be stopped or reconfigured, so this is armed for the
+    # rest of the board's uptime: if anything downstream hangs or raises an
+    # exception that reaches here uncaught, the board resets instead of
+    # sitting dead until someone notices and power-cycles it by hand.
+    _wdt = machine.WDT(timeout=config.WATCHDOG_TIMEOUT_MS)
+
     epd = EPaper75(
         spi_id=config.SPI_ID,
         clk=config.SPI_CLK,
@@ -477,6 +505,7 @@ def main():
         rst=config.PIN_RST,
         busy=config.PIN_BUSY,
         pwr=config.PIN_PWR,
+        wdt=_wdt,
     )
 
     # Allocate the image buffer once to avoid heap fragmentation
@@ -543,17 +572,26 @@ def main():
         # Most updates use the partial waveform (no flash). Periodically fall
         # back to a full flash refresh to clear ghosting/DC imbalance that
         # partial updates accumulate over time.
-        if refresh_count % config.FULL_REFRESH_EVERY == 0:
-            epd.init()
-            epd.display(img_buf)
-        else:
-            epd.init_part()
-            epd.display_partial(img_buf)
-        refresh_count += 1
+        # if refresh_count % config.FULL_REFRESH_EVERY == 0:
+        #     epd.init()
+        #     epd.display(img_buf)
+        # else:
+        #     epd.init_part()
+        #     epd.display_partial(img_buf)
+        # refresh_count += 1
+        
+        epd.init()
+        epd.display(img_buf)
         epd.sleep()
 
         gc.collect()
-        time.sleep(config.TIME_UPDATE_INTERVAL)
+        # A single time.sleep(TIME_UPDATE_INTERVAL) would starve the watchdog
+        # for up to a minute — well past its ~8.3s ceiling — so sleep in
+        # 1s increments and feed between each one instead.
+        sleep_deadline = time.ticks_add(time.ticks_ms(), config.TIME_UPDATE_INTERVAL * 1000)
+        while time.ticks_diff(sleep_deadline, time.ticks_ms()) > 0:
+            _feed()
+            time.sleep(1)
 
 
 main()

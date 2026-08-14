@@ -5,3 +5,6 @@ ePaperDisplay/E-Paper_code.zip
 ePaperDisplay/e-Paper/
 *.bin
 esptool/esptool_notes.txt
+ePaperDisplay/__pycache__/main.cpython-314.pyc
+ePaperDisplay/__pycache__/config.cpython-314.pyc
+ePaperDisplay/__pycache__/epaper75.cpython-314.pyc
