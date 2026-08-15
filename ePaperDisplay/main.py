@@ -585,10 +585,22 @@ def main():
         epd.sleep()
 
         gc.collect()
-        # A single time.sleep(TIME_UPDATE_INTERVAL) would starve the watchdog
-        # for up to a minute — well past its ~8.3s ceiling — so sleep in
-        # 1s increments and feed between each one instead.
-        sleep_deadline = time.ticks_add(time.ticks_ms(), config.TIME_UPDATE_INTERVAL * 1000)
+        # Sleep until the next wall-clock second that's a multiple of
+        # TIME_UPDATE_INTERVAL (":00" for the default 60s interval) rather
+        # than a fixed offset from now — fetch/render/refresh time varies
+        # loop to loop, so a fixed-duration sleep drifts. time.time() reads
+        # the RTC (UTC), but TZ_OFFSET is always a whole number of hours, so
+        # its seconds component matches local time and this stays aligned.
+        # Also caps the wait at TIME_UPDATE_INTERVAL so a not-yet-synced RTC
+        # (bogus post-power-on time) can't produce a near-zero or negative wait.
+        interval = config.TIME_UPDATE_INTERVAL
+        wait_s = interval - (time.time() % interval)
+        if not 0 < wait_s <= interval:
+            wait_s = interval
+        # A single time.sleep(wait_s) would starve the watchdog for up to a
+        # minute — well past its ~8.3s ceiling — so sleep in 1s increments
+        # and feed between each one instead.
+        sleep_deadline = time.ticks_add(time.ticks_ms(), wait_s * 1000)
         while time.ticks_diff(sleep_deadline, time.ticks_ms()) > 0:
             _feed()
             time.sleep(1)
