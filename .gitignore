@@ -8,3 +8,6 @@ esptool/esptool_notes.txt
 ePaperDisplay/__pycache__/main.cpython-314.pyc
 ePaperDisplay/__pycache__/config.cpython-314.pyc
 ePaperDisplay/__pycache__/epaper75.cpython-314.pyc
+
+# Yahboom's own driver (licence unknown), kept locally only; Yahboom publishes it themselves
+YahboomRobot/yahboom_original/pico_car.py
