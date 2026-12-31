@@ -27,6 +27,10 @@ i2c = I2C(id=0, scl=Pin(5), sda=Pin(4), freq=10000)
 # create an instance of the sensor, giving it a reference to the I2C bus
 mcp = MCP9808(i2c)
 
+SAMPLES_PER_READING = 20
+MIN_GOOD_SAMPLES = 10
+MAX_DEVIATION_F = 5  # samples further than this from the median are treated as bad reads
+
 lastTempData = []
 
 def initialize_wifi(ssid, password):
@@ -40,7 +44,7 @@ def initialize_wifi(ssid, password):
     wlan.connect(ssid, password)
 
     # Wait for Wi-Fi connection
-    connection_attempts = 10
+    connection_attempts = 30
     while connection_attempts > 0:
         if wlan.status() >= 3:
             break
@@ -84,8 +88,24 @@ def publish_mqtt(topic, value):
     print("Publish Done")
     led.value(0)
 
-def get_mean_temp():
-    return sum(lastTempData) / len(lastTempData)
+def get_median_temp():
+    ordered = sorted(lastTempData)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2
+
+def get_filtered_mean_temp():
+    # Mean of the samples near the median, so a bad sensor read can't skew the published value.
+    # Returns None if too few samples agree to trust the result.
+    median = get_median_temp()
+    good = [t for t in lastTempData if abs(t - median) <= MAX_DEVIATION_F]
+    rejected = [t for t in lastTempData if abs(t - median) > MAX_DEVIATION_F]
+    if rejected:
+        print(f'Rejected {len(rejected)} samples (median {median}): {rejected}')
+    if len(good) < MIN_GOOD_SAMPLES:
+        return None
+    return sum(good) / len(good)
 
 def measure_and_publish():
     temperature_in_C = mcp.get_temp()
@@ -93,9 +113,12 @@ def measure_and_publish():
     print(f'Temp in F: {temperature}')
     lastTempData.append(temperature)
 
-    if len(lastTempData) >= 20:
-        meanTemperature = get_mean_temp()
-        publish_mqtt(MQTT_TOPIC, str(meanTemperature))
+    if len(lastTempData) >= SAMPLES_PER_READING:
+        meanTemperature = get_filtered_mean_temp()
+        if meanTemperature is None:
+            print('Too few good samples, skipping publish')
+        else:
+            publish_mqtt(MQTT_TOPIC, str(meanTemperature))
         lastTempData.clear()
 
 
